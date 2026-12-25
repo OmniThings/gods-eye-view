@@ -2861,11 +2861,11 @@ async function main() {
         setTimeout(() => { done = true; res(); }, ms);
       });
       // A timer can expire while the camera is new but the model/cache still
-      // belongs to the old frame. Observe the first completed exit frame,
+      // belongs to the old frame. Observe the first completed frame,
       // including a wrong result; never wait for visibility or height to pass.
-      window.__dfObserveTrackedExit = async ({ scene, trackedEntity, trackedModel,
-        getTrackedModel, getTrackedEntity, getTrackedId, getCameraHeight,
-        exitHeight, read, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) => {
+      window.__dfObserveTrackedFrame = async ({ scene, trackedEntity, trackedModel,
+        getTrackedModel, getTrackedEntity, getTrackedId, inRegime, regime,
+        read, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }) => {
         const deadline = now() + 5000;
         let removePre, removePost, removeError, timer;
         let preFrame = null;
@@ -2875,12 +2875,12 @@ async function main() {
             const finish = (result) => { if (!finished) { finished = true; resolve(result); } };
             const valid = () => {
               try {
-                if (now() > deadline) return 'tracked exit observation exceeded its 5000 ms deadline';
-                if (getTrackedEntity() !== trackedEntity || getTrackedId() !== 'aaa097') return 'tracked exit fixture identity changed';
-                if (!trackedModel || getTrackedModel() !== trackedModel) return 'tracked exit model identity changed';
-                if (!(getCameraHeight() > exitHeight)) return 'tracked exit camera left the exit regime';
+                if (now() > deadline) return 'observation exceeded its 5000 ms deadline';
+                if (getTrackedEntity() !== trackedEntity || getTrackedId() !== 'aaa097') return 'fixture identity changed';
+                if (!trackedModel || getTrackedModel() !== trackedModel) return 'model identity changed';
+                if (!inRegime()) return 'camera left the expected regime';
                 return null;
-              } catch { return 'tracked exit fixture validation failed'; }
+              } catch { return 'fixture validation failed'; }
             };
             removePre = scene.preUpdate.addEventListener(() => {
               if (finished) return;
@@ -2893,18 +2893,18 @@ async function main() {
               const error = valid();
               if (error) { finish({ error }); return; }
               if (scene.frameState.frameNumber === preFrame) {
-                finish({ error: 'tracked exit observation has no new rendered frame' }); return;
+                finish({ error: 'observation has no new rendered frame' }); return;
               }
               try {
                 const snapshot = read();
                 finish(snapshot ? { ...snapshot, observationFrame: scene.frameState.frameNumber }
-                  : { error: 'tracked exit snapshot missing' });
-              } catch { finish({ error: 'tracked exit snapshot failed' }); }
+                  : { error: 'snapshot missing' });
+              } catch { finish({ error: 'snapshot failed' }); }
             });
-            removeError = scene.renderError.addEventListener(() => finish({ error: 'tracked exit render failed' }));
-            timer = setTimer(() => finish({ error: 'tracked exit update did not complete within 5000 ms' }), 5000);
+            removeError = scene.renderError.addEventListener(() => finish({ error: 'render failed' }));
+            timer = setTimer(() => finish({ error: 'update did not complete within 5000 ms' }), 5000);
             scene.requestRender();
-          });
+          }).then((result) => result.error ? { error: `tracked ${regime}: ${result.error}` } : result);
         } finally {
           clearTimer(timer); removePre?.(); removePost?.(); removeError?.();
         }
@@ -3329,7 +3329,6 @@ async function main() {
         const Cesium = await import('/node_modules/cesium/Build/Cesium/index.js');
         const fl = window.__godsEyeView.dataManager.layers.get('flights').module;
         const gf = window.__dfGf;
-        const cell = (x) => Number(x.toFixed(3));
         const bbBefore = window.__dfFindBB('aaa097');
         if (!bbBefore) return { error: 'aaa097 billboard missing' };
         const d0 = window.__dfCarto(bbBefore.position);
@@ -3338,11 +3337,17 @@ async function main() {
         // after d0 was read; a lower seed makes the negative model-ownership
         // assertion impossible even when the clamp correctly stands aside.
         const seeded = Math.max(d0.h, 400) + 40;
-        for (let dy = -1; dy <= 1; dy++) {
-          for (let dx = -1; dx <= 1; dx++) {
-            gf.reportMeshFloorCell(cell(d0.lat) + dy * 0.001, cell(d0.lon) + dx * 0.001, seeded);
+        const seedAround = (position) => {
+          const center = gf.coarseFloorCoord(position.lat, position.lon);
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              gf.reportMeshFloorCell(center.lat + dy * gf.FLOOR_CELL_DEG,
+                center.lon + dx * gf.FLOOR_CELL_DEG, seeded);
+            }
           }
-        }
+          return center;
+        };
+        const initialCell = seedAround(d0);
         const fleetClampDeadline = Date.now() + 5000;
         let bbLifted = null;
         let fleetH = null;
@@ -3365,6 +3370,8 @@ async function main() {
           const subject = fl.getTrackedSubject();
           return {
             h: c.h,
+            cell: gf.coarseFloorCoord(c.lat, c.lon),
+            mesh: gf.cachedMeshFloor(c.lat, c.lon),
             floor: gf.cachedGroundFloor(c.lat, c.lon),
             reportedAltM: info?.altitudeM,
             subjectH: subject?.position ? window.__dfCarto(subject.position).h : null,
@@ -3419,14 +3426,9 @@ async function main() {
         // probe reported as a pass).
         const anyModelsIn = window.__dfCountModels();
         await window.__dfSettle(600);
-        const zoomedIn = readTracked();
-        if (!zoomedIn) return { error: 'tracked entity has no position (zoomed in)' };
-
-        // --- Regime OUT: camera above the exit ceiling ----------------------
-        // Climb past the anti-flap band and the model hands the visual back to
-        // the billboard — which MUST be floored, or a tracked grounded contact
-        // renders buried at any distance the operator pulls out to. This is the
-        // coverage the toggle used to reach; the zoom regime reaches it now.
+        // The 12 m/s contact can taxi out of the fleet's 3x3 mesh while the
+        // model loads. A DEM fallback there can either fail the negative
+        // assertion or let it pass without exercising the planted floor.
         const findOwnModel = () => {
           let found = null;
           const walk = (collection) => {
@@ -3442,18 +3444,31 @@ async function main() {
         };
         const trackedEntity = v.trackedEntity;
         const trackedModel = findOwnModel();
+        const observe = (regime, inRegime) => {
+          const pos = trackedEntity?.position?.getValue(Cesium.JulianDate.now());
+          if (!pos) return { error: `tracked ${regime}: no position` };
+          // Use the original height even if the current entity was lifted.
+          // The position is cached per frame, so read only AFTER a new render.
+          seedAround(window.__dfCarto(pos));
+          return window.__dfObserveTrackedFrame({
+            scene: v.scene, trackedEntity, trackedModel, getTrackedModel: findOwnModel,
+            getTrackedEntity: () => v.trackedEntity,
+            getTrackedId: () => fl.getTrackedInfo()?.icao24,
+            regime, inRegime, read: readTracked,
+          });
+        };
+        const zoomedIn = await observe('IN', () => window.__dfCamH() < window.__dfRegime.enter);
+        if (zoomedIn.error) return { error: zoomedIn.error };
+
+        // --- Regime OUT: camera above the exit ceiling ----------------------
+        // The model hands the visual back to the billboard, which MUST be floored.
         const achievedOut = await window.__dfZoomAbove(window.__dfRegime.exit + 5000);
-        const zoomedOut = await window.__dfObserveTrackedExit({
-          scene: v.scene, trackedEntity, trackedModel, getTrackedModel: findOwnModel,
-          getTrackedEntity: () => v.trackedEntity,
-          getTrackedId: () => fl.getTrackedInfo()?.icao24,
-          getCameraHeight: window.__dfCamH, exitHeight: window.__dfRegime.exit,
-          read: readTracked,
-        });
+        const zoomedOut = await observe('OUT', () => window.__dfCamH() > window.__dfRegime.exit);
         if (zoomedOut.error) return { error: zoomedOut.error };
 
         const out = {
           rawH: d0.h,
+          initialCell,
           seeded,
           fleetH,
           enter: window.__dfRegime.enter,
@@ -3507,6 +3522,8 @@ async function main() {
       //    whatever distance the operator has pulled out to.
       const dfIn = dfTracked.zoomedIn || {};
       const dfOut = dfTracked.zoomedOut || {};
+      const onSeededMesh = (sample) => Number.isFinite(dfTracked.seeded)
+        && sample.mesh === dfTracked.seeded && sample.floor === dfTracked.seeded;
       const dfOutFloored = Number.isFinite(dfOut.h) && Number.isFinite(dfOut.floor)
         && dfOut.h >= dfOut.floor + DISPLAY_FLOOR_LIFT_M - 0.5;
       const dfInStandsAside = Number.isFinite(dfIn.h) && Number.isFinite(dfIn.floor)
@@ -3553,12 +3570,14 @@ async function main() {
       } else {
         record(dfRegimeName,
           !dfTracked.error
+            && onSeededMesh(dfIn) && onSeededMesh(dfOut)
             && dfInModelOwns && dfInStandsAside
             && dfOutBillboardOwns && dfOutFloored
             && Number.isFinite(dfIn.camH) && dfIn.camH < dfTracked.enter
             && Number.isFinite(dfOut.camH) && dfOut.camH > dfTracked.exit,
           dfTracked.error
-            || `IN @ ${(dfIn.camH / 1000).toFixed(0)} km (< ${(dfTracked.enter / 1000).toFixed(0)} km enter): ${dfIn.models?.rendering} aaa097 model(s) rendering, entity left at ${Number(dfIn.h).toFixed(1)} m under a ${Number(dfIn.floor).toFixed(1)} m floor (groundSnap owns it); `
+            || `seed ${dfTracked.seeded} m at ${JSON.stringify(dfTracked.initialCell)}, IN/OUT cells ${JSON.stringify([dfIn.cell, dfOut.cell])}, mesh ${dfIn.mesh}/${dfOut.mesh} m; `
+              + `IN @ ${(dfIn.camH / 1000).toFixed(0)} km (< ${(dfTracked.enter / 1000).toFixed(0)} km enter): ${dfIn.models?.rendering} aaa097 model(s) rendering, entity left at ${Number(dfIn.h).toFixed(1)} m under a ${Number(dfIn.floor).toFixed(1)} m floor (groundSnap owns it); `
               + `OUT @ ${(dfOut.camH / 1000).toFixed(0)} km (> ${(dfTracked.exit / 1000).toFixed(1)} km exit): ${dfOut.models?.rendering} aaa097 model(s) rendering, billboard owns it again, ${Number(dfIn.h).toFixed(1)} m → ${Number(dfOut.h).toFixed(1)} m on a ${Number(dfOut.floor).toFixed(1)} m floor`);
       }
 
@@ -4061,7 +4080,7 @@ async function main() {
       delete window.__dfPriorTilesLoadedDescriptor;
       delete window.__dfSkinSamples;
       delete window.__dfSkinM;
-      delete window.__dfObserveTrackedExit;
+      delete window.__dfObserveTrackedFrame;
       await fl.update(v);
     });
 
