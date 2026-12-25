@@ -56,13 +56,9 @@ jobs:
         run: npm run build
 
   tracking:
-    name: Chromium tracking (probe ${{ matrix.probe }})
+    name: Chromium tracking
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        probe: [1, 2, 3]
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

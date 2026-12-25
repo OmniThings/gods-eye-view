@@ -119,7 +119,13 @@ For runtime changes, record these local results on the candidate to be integrate
 Confirm the browser and tracking harness target the candidate server, not an
 already-running checkout. Provision browser tooling within the restricted
 environment. CI is additional evidence; it does not replace local validation.
-At the time this procedure was introduced, CI does not run `test:track`.
+
+The Chromium tracking job runs `npm run test:track -- --strict` against its own
+loopback Vite server. It uses the Ubuntu runner's sandboxed Chrome with a fresh
+profile and logs the browser version and Cesium WebGL2 renderer. Strict mode
+fails if the GLB control cannot load, the WebGL context is lost, or any checks
+are skipped. To reproduce it locally, start the dev server as above and set
+`PUPPETEER_EXECUTABLE_PATH` to a sandbox-capable Chrome if needed.
 
 Exercise the changed feature and adjacent interactions. Check loading, empty,
 failure, disabled, and teardown states as applicable, along with keyboard behavior,
