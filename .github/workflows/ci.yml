@@ -56,9 +56,15 @@ jobs:
         run: npm run build
 
   tracking:
-    name: Chromium tracking
+    name: Chromium tracking (probe ${{ matrix.probe }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        probe: [1, 2, 3]
+    env:
+      GEV_TRACK_CHROME_VERSION: '159.0.8154.112'
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -76,13 +82,22 @@ jobs:
         env:
           PUPPETEER_SKIP_DOWNLOAD: '1'
 
+      - name: Verify and extract Chrome for Testing
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --retry 3 --max-time 120 \
+            "https://storage.googleapis.com/chrome-for-testing-public/$GEV_TRACK_CHROME_VERSION/linux64/chrome-linux64.zip" \
+            --output chrome-linux64.zip
+          echo '6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb  chrome-linux64.zip' | sha256sum --check
+          unzip -q chrome-linux64.zip
+
       - name: Run tracking regression in Chromium
         shell: bash
         run: |
-          # Use the runner's installed browser so Chrome can start with its sandbox.
-          chrome=$(command -v google-chrome)
-          "$chrome" --version
-          export PUPPETEER_EXECUTABLE_PATH="$chrome"
+          export PUPPETEER_EXECUTABLE_PATH="$RUNNER_TEMP/chrome-linux64/chrome"
+          # Use the runner's existing sandbox helper where user namespaces are restricted.
+          export CHROME_DEVEL_SANDBOX=/opt/google/chrome/chrome-sandbox
           node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 43179 --strictPort &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
