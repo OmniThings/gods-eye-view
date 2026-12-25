@@ -2198,6 +2198,7 @@ export class LayerLifecycle {
         id,
         name: entry.module.name,
         icon: entry.module.icon,
+        color: entry.module.color || null,
         source: entry.module.source,
         showInTogglePanel: entry.module.showInTogglePanel !== false,
         // Registry id of the provider key this layer needs, if any (mirrors

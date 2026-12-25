@@ -1,5 +1,10 @@
 # Changelog
 
+- Add five opt-in layers under **Polska · Sensory**. Weather and air quality
+  show station locations, reading times and gaps when a feed is available.
+  Road cameras, traffic volume and weigh-in-motion display “Brak źródła”
+  and remain empty.
+
 - Add optional Hamburg traffic-signal and RSU registry layers with source credits,
   site details and selected-junction signal observations. Distinguish inventory
   locations from live process data, and label stale or unavailable observations.

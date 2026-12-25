@@ -4,10 +4,13 @@ import puppeteer from 'puppeteer';
 const browser = await puppeteer.launch({
   headless: true,
   args: [
-    '--no-sandbox',
     ...(process.platform === 'darwin'
       ? ['--use-angle=metal', '--enable-gpu']
-      : ['--use-gl=angle', '--use-angle=swiftshader']),
+      : [
+          '--use-angle=swiftshader',
+          '--enable-unsafe-swiftshader',
+          '--disable-dev-shm-usage',
+        ]),
   ],
 });
 const page = await browser.newPage();
@@ -23,13 +26,25 @@ try {
     `${process.env.QA_BASE_URL || 'http://localhost:4173'}/?welcome=0`,
     { waitUntil: 'domcontentloaded' },
   );
-  await page.waitForFunction(
-    () => window.__godsEyeView?.dataManager?._layerPanel,
-    { timeout: 60000 },
-  );
+  await page.waitForFunction(() => !!window.__godsEyeView?.dataManager, {
+    timeout: 60000,
+    polling: 200,
+  });
   const results = await page.evaluate(async () => {
     const manager = window.__godsEyeView.dataManager;
-    const container = manager._toggleContainer;
+    // The application owns the panel separately from the layer lifecycle.
+    const { application } = await import('/src/main.js');
+    const { presentation } = application.getComponents().data;
+    const container = document.getElementById('data-toggles');
+    const sensors = ['meteo', 'air', 'camera', 'flow', 'wim'];
+    const hasSensorToggles = () =>
+      sensors.every(
+        (kind) =>
+          container.querySelectorAll(
+            `[data-layer-id="pl-${kind}"] .data-toggle-btn`,
+          ).length === 1,
+      );
+    const { LayerPresentation } = await import('/src/app/layerPresentation.js');
     const id = 'qa-panel-lifecycle';
     let listener = null;
     let enabled = 0;
@@ -52,9 +67,14 @@ try {
         listener = callback;
       },
     });
-    const result = [];
+    const result = [
+      [
+        'each Polish sensor has one toggle in the installed panel',
+        hasSensorToggles(),
+      ],
+    ];
     try {
-      manager.buildTogglePanel(container);
+      presentation.mount(container);
       const row = () => container.querySelector(`[data-layer-id="${id}"]`);
       const first = row().querySelector('.data-toggle-btn');
       result.push([
@@ -66,7 +86,7 @@ try {
         'row subscription is installed',
         typeof listener === 'function',
       ]);
-      manager.buildTogglePanel(container);
+      presentation.mount(container);
       first.click();
       await Promise.resolve();
       result.push([
@@ -97,7 +117,7 @@ try {
       ]);
       await manager.setEnabled(id, true);
       const final = row().querySelector('.data-toggle-btn');
-      manager._layerPanel.destroy();
+      presentation.destroy();
       final.click();
       await Promise.resolve();
       result.push([
@@ -109,15 +129,23 @@ try {
         manager.isEnabled(id),
       ]);
     } finally {
-      manager._layerPanel?.destroy();
-      manager._layerPanel = null;
+      presentation.destroy();
       await window.__gevQaUnregisterLayer(manager, id);
-      manager.buildTogglePanel(container);
     }
-    result.push([
-      'ordinary layer rows return after reassembly',
-      container.querySelectorAll('.data-toggle-row').length > 10,
-    ]);
+    const replacement = new LayerPresentation(manager);
+    try {
+      replacement.mount(container);
+      result.push([
+        'ordinary layer rows return after reassembly',
+        container.querySelectorAll('.data-toggle-row').length > 10,
+      ]);
+      result.push([
+        'each Polish sensor has one toggle in the rebuilt panel',
+        hasSensorToggles(),
+      ]);
+    } finally {
+      replacement.destroy();
+    }
     return result;
   });
   for (const [name, passed] of results) check(name, passed);

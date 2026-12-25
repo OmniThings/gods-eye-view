@@ -30,6 +30,49 @@ test('panel presentation places Transit between Street Traffic and Bike Share in
   assert.equal(order.filter(({ id }) => id === 'transit').length, 1);
 });
 
+test('Poland sensor group is first and contains each sensor layer once', () => {
+  const source = readFileSync(
+    new URL('./layerPanel.js', import.meta.url),
+    'utf8',
+  );
+  const declarations = source.slice(
+    source.indexOf('const PANEL_GROUPS ='),
+    source.indexOf('const PANEL_POSITIONS ='),
+  );
+  const order = JSON.parse(
+    runInNewContext(`${declarations}\nJSON.stringify(PANEL_ORDER)`),
+  );
+  const ids = ['pl-meteo', 'pl-air', 'pl-camera', 'pl-flow', 'pl-wim'];
+  assert.deepEqual(
+    order.slice(0, 5),
+    ids.map((id) => ({ id, label: 'Polska · Sensory' })),
+  );
+  for (const id of ids)
+    assert.equal(order.filter((row) => row.id === id).length, 1);
+});
+
+test('uninitialized Poland layers show their source without an English time placeholder', async () => {
+  const { LayerPanel } = await import('./layerPanel.js');
+  assert.equal(
+    LayerPanel.prototype._buildMetaText({
+      id: 'pl-camera',
+      enabled: false,
+      source: 'Brak źródła',
+      stats: {},
+    }),
+    'Brak źródła',
+  );
+  assert.equal(
+    LayerPanel.prototype._buildMetaText({
+      id: 'pl-meteo',
+      enabled: false,
+      source: 'IMGW-PIB',
+      stats: {},
+    }),
+    'IMGW-PIB',
+  );
+});
+
 test('partial feed controls distinguish incomplete records from stale data and outages', async () => {
   const { LayerPanel, layerFeedState } = await import('./layerPanel.js');
   const classes = new Map();

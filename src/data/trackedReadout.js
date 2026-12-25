@@ -222,6 +222,11 @@ export function getActiveTrackedReadoutId() {
 const READOUT_CONTEXT_LAYERS = new Set([
   'hamburg-signals',
   'hamburg-rsu',
+  'pl-meteo',
+  'pl-air',
+  'pl-camera',
+  'pl-flow',
+  'pl-wim',
   'military-installations',
   'alpr-cameras',
 ]);

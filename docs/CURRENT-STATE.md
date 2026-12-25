@@ -1,5 +1,14 @@
 # God's Eye View Current State
 
+**Polska · Sensory** contains five independent layers, all off by default.
+Share links use `1` for weather, `2` for air quality, `3` for road cameras,
+`4` for traffic volume and `5` for weigh-in-motion. Enable weather or air
+quality and choose **Pokaż Polskę** to frame Poland. Select a station to
+inspect its latest observation and any gap. Both layers use the optional
+[same-origin feed](../DATA_SOURCES.md#poland--weather-and-air-quality).
+On a failed refresh, existing points lose their freshness indicators until
+the next successful update. The three road layers have no connected source.
+
 Hamburg traffic-signal and RSU inventory layers are available under Infrastructure
 and default to off. The share-link tokens are `o` (signals) and `k` (RSU).
 Public Hamburg OGC APIs provide junction/site positions. The RSU layer includes
