@@ -13,6 +13,30 @@ How to read this:
 
 ## Live sources (fetched at runtime — not stored in this repo)
 
+### Poland · weather and air quality
+
+The **Polska · Sensory** panel displays air temperature in °C from
+[IMGW-PIB](https://danepubliczne.imgw.pl/apiinfo) and PM2.5 in µg/m³ from
+[GIOŚ](https://powietrze.gios.gov.pl/pjp/content/api). Each enabled layer
+requests an optional same-origin `/polcam-sensors.json` every minute.
+The repository includes no station readings or feed generator. Without a
+feed the layers stay empty and retry automatically.
+Each layer credits its provider on the map. Consult the respective IMGW-PIB
+and GIOŚ terms linked above before supplying processed observations. The
+application’s MIT license covers only the code.
+
+The JSON response has `version` 1, a UTC `generatedAt` timestamp and a
+`sensors` array. Each station has a unique `id`, a `name`, numeric `lat` and
+`lon` in degrees, and a matching `layer` and `source` pair (`meteo` with
+`IMGW-PIB`, or `air` with `GIOŚ`). Supply a numeric `value` and its UTC
+`observedAt` time, or set both to `null` when no reading exists. An optional
+later `missingAt` marks a gap. Use ISO 8601 timestamps ending in `Z`.
+
+The marker rim indicates whether the observation is at most two hours old,
+older, or unavailable. A gap, failed refresh or snapshot older than five
+minutes invalidates the freshness indicator. Road cameras, traffic volume
+and weigh-in-motion have no connected source and draw no points.
+
 ### Hamburg traffic signals and RSU registry
 
 The optional **Hamburg · Sygnalizacja** and **Hamburg · RSU** layers fetch public

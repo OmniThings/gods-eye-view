@@ -15,6 +15,10 @@ const FEED_STATE_LABELS = Object.freeze({
 // Presentation order is independent of catalog registration and startup order.
 const PANEL_GROUPS = [
   {
+    label: 'Polska · Sensory',
+    ids: ['pl-meteo', 'pl-air', 'pl-camera', 'pl-flow', 'pl-wim'],
+  },
+  {
     label: 'Movement',
     ids: [
       'satellites',
@@ -170,6 +174,8 @@ export class LayerPanel {
       const icon = document.createElement('span');
       icon.className = 'data-icon';
       icon.textContent = layer.icon;
+      if (/^#[0-9a-f]{6}$/i.test(layer.color || ''))
+        icon.style.color = layer.color;
       const name = document.createElement('span');
       name.className = 'data-name';
       name.textContent = panelLabel(layer);
@@ -487,12 +493,20 @@ export class LayerPanel {
     // A guidance status carries its prompt in `statusMessage`, not `error`, so
     // the row still tells the operator what to do without reporting a fault.
     if (
-      GUIDANCE_STATUSES.includes(String(stats.status || '').toLowerCase()) &&
+      (GUIDANCE_STATUSES.includes(String(stats.status || '').toLowerCase()) ||
+        (String(layer.id || '').startsWith('pl-') &&
+          stats.status === 'ready')) &&
       typeof stats.statusMessage === 'string' &&
       stats.statusMessage.trim()
     ) {
       return `${source} · ${stats.statusMessage.trim()}`;
     }
+    if (
+      !layer.enabled &&
+      String(layer.id || '').startsWith('pl-') &&
+      !stats.lastUpdate
+    )
+      return source;
     const ago = stats.lastUpdate ? this._timeAgo(stats.lastUpdate) : 'never';
     if (stats.loading) {
       const loadingLabel =

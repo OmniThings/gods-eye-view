@@ -91,6 +91,20 @@ body[data-layout='polcam'] #data-toggles { max-height: min(58vh, 560px); padding
 body[data-layout='polcam'] .data-layer-group-heading { font-size: 12px; color: #4b5e73; letter-spacing: .02em; padding-top: 12px; border-color: #dfe5ec; margin-left: 2px; }
 body[data-layout='polcam'] .data-toggle-row { border-radius: 0; padding: 9px 3px; border-bottom: 1px solid #edf1f5; }
 body[data-layout='polcam'] .data-toggle-row:hover { background: #f2f5f8; }
+body[data-layout='polcam'] [data-layer-id^='pl-'] .data-icon { font: 20px/1 var(--font-sans); }
+body[data-layout='polcam'] [data-layer-id^='pl-'] :is(.data-toggle-meta, .data-toggle-legend-item) {
+  font: 12px/1.35 var(--font-sans); letter-spacing: 0; color: #43566c;
+}
+body[data-layout='polcam'] [data-layer-id^='pl-'] .data-toggle-legend-swatch {
+  width: 9px; height: 9px; border: 1px solid #53677c; box-shadow: none;
+}
+body[data-layout='polcam'] [data-layer-id^='pl-'] .data-toggle-chip {
+  padding: 4px 8px; background: #eef4fa; color: #1a3077; border: 1px solid #bdcede;
+  border-radius: 2px; font: 600 12px/1.25 var(--font-sans); letter-spacing: 0;
+}
+body[data-layout='polcam'] [data-layer-id^='pl-'] .data-toggle-chip:is(:hover, :focus-visible) {
+  color: #fff; background: #1a3077; border-color: #1a3077;
+}
 body[data-layout='polcam'] :is(.data-toggle-label, .data-toggle-name) { font-size: 13px; color: #17263c; letter-spacing: 0; }
 body[data-layout='polcam'] :is(.data-toggle-count, .data-layer-count, .data-toggle-status) { font-size: 11px; color: #4b5e73; letter-spacing: 0; }
 body[data-layout='polcam'] :is(.scene-btn, .pp-toggle-btn, .location-pill, .poi-pill, .style-btn, .map-stack-chip, .cctv-cal-value, .context-mode-button) {

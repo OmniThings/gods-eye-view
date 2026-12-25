@@ -237,6 +237,17 @@ test('selection lifecycle ignores vessels, accepts installations, and clears wit
       assert.equal(recorder.calls.filter(({ op }) => op === 'set').at(-1).entries[0].title, 'Hamburg site');
     }
 
+    for (const layerId of ['pl-meteo', 'pl-air', 'pl-camera', 'pl-flow', 'pl-wim']) {
+      const sensor = {
+        ...camera,
+        gevTrackedId: `${layerId}:synthetic-1`,
+        gevLabelModel: { title: 'Sensor · SYMULACJA', details: ['Dane demonstracyjne'] },
+      };
+      fakeWindow.dispatchEvent(new CustomEvent('gev:entity-selected', { detail: { layerId, entity: sensor } }));
+      assert.equal(getActiveTrackedReadoutId(), `${layerId}:synthetic-1`);
+      assert.equal(recorder.calls.filter(({ op }) => op === 'set').at(-1).entries[0].title, 'Sensor · SYMULACJA');
+    }
+
 
     fakeWindow.dispatchEvent(new CustomEvent('gev:entity-selected', {
       detail: { layerId: 'ais-live-vessels', entity: installation },

@@ -158,8 +158,8 @@ function encode(state) {
 
 test('production registry is exact, canonical, and rejects incomplete contracts', async () => {
   assert.equal(validateLayerStateRegistry(), true);
-  assert.equal(REGISTERED_LAYER_IDS.length, 23);
-  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 23);
+  assert.equal(REGISTERED_LAYER_IDS.length, 28);
+  assert.equal(new Set(REGISTERED_LAYER_IDS).size, 28);
   assert.ok(REGISTERED_LAYER_IDS.includes('transit'));
   assert.deepEqual(REGISTERED_LAYER_IDS, [...REGISTERED_LAYER_IDS].sort());
   assert.throws(
@@ -198,6 +198,26 @@ test('Hamburg layers remain opt-in and round-trip independently in shared views'
     encodeLayerStateParams(params, normalizeLayerState({ enabledLayerIds: ids }));
     assert.deepEqual(decodeLayerStateParams(params).enabledLayerIds, [...ids].sort());
   }
+});
+
+test('Poland sensor layers are opt-in and share independently without changing legacy tokens', () => {
+  const ids = ['pl-meteo', 'pl-air', 'pl-camera', 'pl-flow', 'pl-wim'];
+  for (const id of ids)
+    assert.ok(!createDefaultLayerState().enabledLayerIds.includes(id));
+  const selections = [...ids.map((id) => [id]), ids, ['hamburg-rsu', 'traffic', ...ids]];
+  for (const selected of selections) {
+    const params = new URLSearchParams('v=2');
+    encodeLayerStateParams(params, normalizeLayerState({ enabledLayerIds: selected }));
+    assert.deepEqual(decodeLayerStateParams(params).enabledLayerIds, [...selected].sort());
+  }
+  assert.deepEqual(
+    decodeLayerStateParams(new URLSearchParams('v=2&l=1.2.3.4.5')).enabledLayerIds,
+    [...ids].sort(),
+  );
+  assert.deepEqual(
+    decodeLayerStateParams(new URLSearchParams('v=2&l=k.o.t')).enabledLayerIds,
+    ['hamburg-rsu', 'hamburg-signals', 'traffic'],
+  );
 });
 
 test('v2 codec distinguishes absent from empty and keeps canonical deterministic ordering', () => {

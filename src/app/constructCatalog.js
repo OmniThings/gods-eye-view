@@ -17,6 +17,7 @@ import { createApplicationAlpr } from './layers/alprCameras.js';
 import { createApplicationAwareness } from './layers/militaryAwareness.js';
 import { createApplicationFirms } from './layers/firms.js';
 import { createApplicationHamburg } from './layers/hamburg.js';
+import { createApplicationPolcam } from './layers/polcam.js';
 import { createApplicationEarthquakes } from './layers/earthquakes.js';
 import { createApplicationCables } from './layers/submarineCables.js';
 import { createInfrastructureLayers } from '../data/infrastructure.js';
@@ -106,6 +107,7 @@ export function createApplicationCatalog({
     });
     const catalog = createLayerCatalog(
       [
+        ...createApplicationPolcam(),
         createBhoteKoshiEventLayer(),
         createBhoteKoshiLocatorLayer({
           boundaryResolver: nepalBoundaryResolver,
