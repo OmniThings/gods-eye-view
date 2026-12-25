@@ -80,12 +80,13 @@ jobs:
         env:
           PUPPETEER_SKIP_DOWNLOAD: '1'
 
-      - name: Install Puppeteer's pinned Chrome for Testing
-        run: ./node_modules/.bin/puppeteer browsers install chrome
-
       - name: Run tracking regression in Chromium
         shell: bash
         run: |
+          # Use the runner's installed browser so Chrome can start with its sandbox.
+          chrome=$(command -v google-chrome)
+          "$chrome" --version
+          export PUPPETEER_EXECUTABLE_PATH="$chrome"
           node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 43179 --strictPort &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
