@@ -87,6 +87,7 @@
  * Flags:
  *   --source-base <path>  Browser module prefix (default /src)
  *   --url <url>        App URL (default http://localhost:4173)
+ *   --strict           Require WebGL2, a working GLB control and no skipped checks
  *   --headful          Show the browser (debugging)
  *   --keep-open        Leave the browser open after the run (debugging)
  */
@@ -111,6 +112,7 @@ const APP_URL = getOpt('--url', 'http://localhost:4173');
 const APP_ORIGIN = new URL(APP_URL).origin;
 const HEADFUL = getFlag('--headful');
 const KEEP_OPEN = getFlag('--keep-open');
+const STRICT = getFlag('--strict');
 
 const CHROME_EXECUTABLE_CANDIDATES = [
   process.env.PUPPETEER_EXECUTABLE_PATH,
@@ -223,8 +225,8 @@ async function main() {
     protocolTimeout: 300_000,
     ...(chromeExecutable ? { executablePath: chromeExecutable } : {}),
     args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
+      // CI uses a clean browser with its sandbox and web security enabled.
+      ...(STRICT ? [] : ['--no-sandbox', '--disable-setuid-sandbox', '--disable-web-security']),
       // SwiftShader only in headless: forcing it in headful defeats the whole
       // point of --headful (real GPU). Diagnosed 2026-08-03: under this
       // machine's Chrome 145 SwiftShader, loading the tracked military GLB
@@ -233,7 +235,6 @@ async function main() {
       // qa-focus-evidence: headful = real GPU.
       ...(HEADFUL ? [] : ['--use-gl=angle', '--use-angle=swiftshader']),
       '--disable-dev-shm-usage',
-      '--disable-web-security',
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',
       // macOS stops frame production for fully-occluded windows, which kills
@@ -251,7 +252,12 @@ async function main() {
 
   try {
     const page = await browser.newPage();
-  await page.evaluateOnNewDocument((base) => { window.__gevQaSourceBase = base; }, SOURCE_BASE);
+    await page.evaluateOnNewDocument((base, strict) => {
+      window.__gevQaSourceBase = base;
+      if (strict) {
+        window.addEventListener('webglcontextlost', () => console.error('WebGL context lost'), true);
+      }
+    }, SOURCE_BASE, STRICT);
     await page.setViewport({ width: 1280, height: 800 });
     await page.setRequestInterception(true);
     page.on('request', (request) => {
@@ -439,6 +445,17 @@ async function main() {
     );
     console.log('  App globals ready.\n');
 
+    if (STRICT) {
+      const renderer = await page.evaluate(() => {
+        const canvas = window.__godsEyeView.viewer.scene.canvas;
+        const gl = canvas.getContext('webgl2');
+        if (!gl || gl.isContextLost()) throw new Error('Cesium WebGL2 context unavailable');
+        const debug = gl.getExtension('WEBGL_debug_renderer_info');
+        return gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+      });
+      console.log(`  ${await browser.version()} · Cesium WebGL2: ${renderer}`);
+    }
+
     // Small helper: run an expression in the page after the next render frame,
     // so reads happen on a settled frame.
     const evalPage = (fn, ...args) => page.evaluate(fn, ...args);
@@ -528,6 +545,7 @@ async function main() {
       return capable ? 'ready' : (error || 'did not become ready');
     }, glbBackendCapable);
     console.log(`  GLB capability control: ${glbBackendCapable ? 'ready' : 'unavailable'} (${glbControlDetail})`);
+    if (STRICT && !glbBackendCapable) throw new Error('GLB capability control failed');
 
     // Hermeticity (round 5, 2026-07-06): the mesh-floor sampler probes the
     // REAL scene once per cell per poll. Under headless GL, Google tiles
@@ -4115,7 +4133,8 @@ async function main() {
     console.log(`\n${'─'.repeat(60)}`);
     console.log(`  RESULT: ${passed.length} passed, ${failed.length} failed, ${skipped.length} skipped`);
     console.log(`${'─'.repeat(60)}\n`);
-    process.exitCode = failed.length > 0 ? 1 : 0;
+    const incomplete = STRICT && (skipped.length > 0 || passed.length === 0);
+    process.exitCode = failed.length > 0 || incomplete ? 1 : 0;
   }
 }
 

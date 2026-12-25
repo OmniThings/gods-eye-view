@@ -55,6 +55,45 @@ jobs:
       - name: Build production bundle
         run: npm run build
 
+  tracking:
+    name: Chromium tracking (probe ${{ matrix.probe }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        probe: [1, 2, 3]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.14.0
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+
+      - name: Install Puppeteer's pinned Chrome for Testing
+        run: ./node_modules/.bin/puppeteer browsers install chrome
+
+      - name: Run tracking regression in Chromium
+        shell: bash
+        run: |
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 43179 --strictPort &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
+          url=http://127.0.0.1:43179
+          curl --silent --fail --retry 30 --retry-connrefused --retry-delay 1 --max-time 5 "$url" >/dev/null
+          kill -0 "$server"
+          npm run test:track -- --url "$url" --strict
+
   windows-onboarding:
     name: Windows onboarding
     runs-on: windows-latest
