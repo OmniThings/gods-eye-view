@@ -120,12 +120,24 @@ Confirm the browser and tracking harness target the candidate server, not an
 already-running checkout. Provision browser tooling within the restricted
 environment. CI is additional evidence; it does not replace local validation.
 
-The Chromium tracking job runs `npm run test:track -- --strict` against its own
-loopback Vite server. It uses the Ubuntu runner's sandboxed Chrome with a fresh
-profile and logs the browser version and Cesium WebGL2 renderer. Strict mode
-fails if the GLB control cannot load, the WebGL context is lost, or any checks
-are skipped. To reproduce it locally, start the dev server as above and set
-`PUPPETEER_EXECUTABLE_PATH` to a sandbox-capable Chrome if needed.
+The Chromium tracking job runs `npm run test:track -- --strict` with a fresh
+profile against its own loopback Vite server. It verifies the Chrome for Testing
+linux64 archive against a pinned SHA-256 before extraction. On the disposable
+Ubuntu 24.04 runner it loads an in-memory [AppArmor profile](https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md)
+that permits user namespaces only for the root-owned test browser at its exact
+path. The system-wide restriction stays enabled. Chrome runs as the runner user.
+
+The test checks the live executable, full version, launch flags and Linux sandbox
+status (PID and network namespaces and Seccomp-BPF). A missing or mismatched
+browser fails the job. The test logs the Cesium WebGL2 renderer and fails on
+context loss, an unavailable GLB control or skipped checks.
+
+For a local run, start the dev server as above and run `npm run test:track -- --strict`.
+To reproduce the pin on Linux, set `GEV_TRACK_CHROME_VERSION` from the workflow
+and point `PUPPETEER_EXECUTABLE_PATH` at that sandbox-capable Chrome binary.
+When updating Chrome, review the [official linux64 release](https://github.com/GoogleChromeLabs/chrome-for-testing),
+update the version and archive digest together in `.github/workflows/ci.yml`,
+and check the sandbox and tracking results on a fresh runner.
 
 Exercise the changed feature and adjacent interactions. Check loading, empty,
 failure, disabled, and teardown states as applicable, along with keyboard behavior,

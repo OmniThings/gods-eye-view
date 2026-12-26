@@ -113,6 +113,8 @@ const APP_ORIGIN = new URL(APP_URL).origin;
 const HEADFUL = getFlag('--headful');
 const KEEP_OPEN = getFlag('--keep-open');
 const STRICT = getFlag('--strict');
+const expectedChrome = process.env.GEV_TRACK_CHROME_VERSION;
+const verifyChrome = expectedChrome !== undefined || process.env.GITHUB_ACTIONS === 'true';
 
 const CHROME_EXECUTABLE_CANDIDATES = [
   process.env.PUPPETEER_EXECUTABLE_PATH,
@@ -129,6 +131,18 @@ const CHROME_EXECUTABLE_CANDIDATES = [
 ].filter(Boolean);
 
 function findChromeExecutable() {
+  if (verifyChrome) {
+    if (!STRICT || !/^\d+\.\d+\.\d+\.\d+$/.test(expectedChrome ?? '')) {
+      throw new Error('Pinned tracking requires --strict and a full GEV_TRACK_CHROME_VERSION');
+    }
+    if (process.env.PUPPETEER_DANGEROUS_NO_SANDBOX === 'true') {
+      throw new Error('Pinned tracking requires the Chrome sandbox');
+    }
+    const executable = process.env.PUPPETEER_EXECUTABLE_PATH;
+    if (!executable) throw new Error('Missing pinned PUPPETEER_EXECUTABLE_PATH');
+    fs.accessSync(executable, fs.constants.X_OK);
+    return fs.realpathSync(executable);
+  }
   for (const candidate of CHROME_EXECUTABLE_CANDIDATES) {
     try {
       if (fs.existsSync(candidate)) return candidate;
@@ -137,6 +151,38 @@ function findChromeExecutable() {
     }
   }
   return null;
+}
+
+async function verifyPinnedChrome(browser, executable) {
+  const child = browser.process();
+  if (!child || fs.realpathSync(`/proc/${child.pid}/exe`) !== executable) {
+    throw new Error('Chrome executable mismatch');
+  }
+  const actual = await browser.version();
+  if (actual !== `Chrome/${expectedChrome}`) {
+    throw new Error(`Chrome version mismatch: expected ${expectedChrome}, got ${actual}`);
+  }
+  if (child.spawnargs.some(arg => /^--(?:no-sandbox|disable-.*sandbox|disable-web-security)(?:=|$)/.test(arg))) {
+    throw new Error('Chrome launched with disabled security features');
+  }
+
+  const page = await browser.newPage();
+  try {
+    await page.goto('chrome://sandbox');
+    const status = await page.evaluate(() => Object.fromEntries(
+      Array.from(document.querySelectorAll('tr'), row =>
+        Array.from(row.cells, cell => cell.textContent.trim())
+      ).filter(cells => cells.length === 2)
+    ));
+    const layer = status['Layer 1 Sandbox'];
+    const required = ['PID namespaces', 'Network namespaces', 'Seccomp-BPF sandbox'];
+    console.log(`  Pinned ${actual} sandbox: ${layer}, ${required.map(k => `${k}=${status[k]}`).join(', ')}`);
+    if (!['Namespace', 'SUID'].includes(layer) || required.some(key => status[key] !== 'Yes')) {
+      throw new Error('Cannot confirm Linux Chrome sandbox protections');
+    }
+  } finally {
+    await page.close();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -251,6 +297,7 @@ async function main() {
   const sawLog = { detection: false, readout: false };
 
   try {
+    if (verifyChrome) await verifyPinnedChrome(browser, chromeExecutable);
     const page = await browser.newPage();
     await page.evaluateOnNewDocument((base, strict) => {
       window.__gevQaSourceBase = base;
