@@ -65,7 +65,33 @@ jobs:
         probe: [1, 2, 3]
     env:
       GEV_TRACK_CHROME_VERSION: '159.0.8154.112'
+      PUPPETEER_EXECUTABLE_PATH: /opt/gev-chrome-for-testing/chrome
     steps:
+      - name: Install verified Chrome for Testing with namespace sandbox support
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --retry 3 --max-time 120 \
+            "https://storage.googleapis.com/chrome-for-testing-public/$GEV_TRACK_CHROME_VERSION/linux64/chrome-linux64.zip" \
+            --output chrome-linux64.zip
+          echo '6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb  chrome-linux64.zip' | sha256sum --check
+          unzip -q chrome-linux64.zip
+          sudo mkdir -m 755 /opt/gev-chrome-for-testing
+          sudo cp -R chrome-linux64/. /opt/gev-chrome-for-testing/
+          test -x "$PUPPETEER_EXECUTABLE_PATH"
+          test ! -w "$PUPPETEER_EXECUTABLE_PATH"
+          test ! -w /opt/gev-chrome-for-testing
+
+          # Match Ubuntu's Chrome userns policy for this root-owned executable only.
+          # Load it in memory on the disposable VM, before running repository code.
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
+          sudo apparmor_parser -a <<'PROFILE'
+          abi <abi/4.0>,
+          profile gev-chrome-for-testing /opt/gev-chrome-for-testing/chrome flags=(unconfined) {
+            userns,
+          }
+          PROFILE
+
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -82,23 +108,10 @@ jobs:
         env:
           PUPPETEER_SKIP_DOWNLOAD: '1'
 
-      - name: Verify and extract Chrome for Testing
-        shell: bash
-        working-directory: ${{ runner.temp }}
-        run: |
-          curl --fail --silent --show-error --retry 3 --max-time 120 \
-            "https://storage.googleapis.com/chrome-for-testing-public/$GEV_TRACK_CHROME_VERSION/linux64/chrome-linux64.zip" \
-            --output chrome-linux64.zip
-          echo '6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb  chrome-linux64.zip' | sha256sum --check
-          unzip -q chrome-linux64.zip
-
       - name: Run tracking regression in Chromium
         shell: bash
         run: |
-          export PUPPETEER_EXECUTABLE_PATH="$RUNNER_TEMP/chrome-linux64/chrome"
-          # Use the runner's existing sandbox helper where user namespaces are restricted.
-          export CHROME_DEVEL_SANDBOX=/opt/google/chrome/chrome-sandbox
-          stat -c 'Runner sandbox helper: %U %a' "$CHROME_DEVEL_SANDBOX"
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
           node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 43179 --strictPort &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
