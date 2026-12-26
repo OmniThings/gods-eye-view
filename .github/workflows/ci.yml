@@ -56,13 +56,9 @@ jobs:
         run: npm run build
 
   tracking:
-    name: Chromium tracking (probe ${{ matrix.probe }})
+    name: Chromium tracking
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        probe: [1, 2, 3]
     env:
       GEV_TRACK_CHROME_VERSION: '159.0.8154.112'
       PUPPETEER_EXECUTABLE_PATH: /opt/gev-chrome-for-testing/chrome
