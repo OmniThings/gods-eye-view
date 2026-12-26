@@ -57,7 +57,7 @@ jobs:
 
   tracking:
     name: Chromium tracking (probe ${{ matrix.probe }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -98,6 +98,7 @@ jobs:
           export PUPPETEER_EXECUTABLE_PATH="$RUNNER_TEMP/chrome-linux64/chrome"
           # Use the runner's existing sandbox helper where user namespaces are restricted.
           export CHROME_DEVEL_SANDBOX=/opt/google/chrome/chrome-sandbox
+          stat -c 'Runner sandbox helper: %U %a' "$CHROME_DEVEL_SANDBOX"
           node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 43179 --strictPort &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
